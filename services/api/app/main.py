@@ -8,18 +8,21 @@ from .security import hash_password, verify_password, issue_token, current_user
 from .schemas import RegisterInput, LoginInput, WorkspaceInput, TenderQuery, AnalysisInput
 from .ai import analyze_tender
 from .billing import create_order, verify_webhook
+from .documents import router as documents_router
+from .sources import source_status
 
-app = FastAPI(title="BidDesk AI API", version="0.2.0")
+app = FastAPI(title="BidDesk AI API", version="0.3.0")
+app.include_router(documents_router)
 origins = [x.strip() for x in os.getenv("WEB_ORIGIN", "http://localhost:3000").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["GET","POST","PATCH","DELETE"], allow_headers=["Authorization","Content-Type"])
 
 @app.get("/health")
 async def health():
-    return {"status":"ok","service":"biddesk-api","version":"0.2.0","database_configured":bool(os.getenv("DATABASE_URL"))}
+    return {"status":"ok","service":"biddesk-api","version":"0.3.0","database_configured":bool(os.getenv("DATABASE_URL"))}
 
 @app.get("/v1")
 async def api_info():
-    return {"name":"BidDesk AI","coverage":["gem","cppp","state"],"account_model":"personal-and-multi-company","submission_mode":"human-authorized-official-portal"}
+    return {"name":"BidDesk AI","coverage":["gem","cppp","state"],"account_model":"single-owner-multiple-company-workspaces","submission_mode":"human-authorized-official-portal"}
 
 @app.post("/v1/auth/register", status_code=201)
 async def register(body: RegisterInput, db: AsyncSession = Depends(get_db)):
@@ -114,3 +117,16 @@ async def razorpay_webhook(request: Request, db: AsyncSession = Depends(get_db),
     result = await db.execute(text("""UPDATE payments SET status=:status,provider_payment_id=COALESCE(:payment_id,provider_payment_id),webhook_event_id=:event_id WHERE provider_order_id=:order_id AND webhook_event_id IS NULL"""), {"status":status,"payment_id":payment_id,"event_id":event_id,"order_id":order_id})
     await db.commit()
     return {"received":True,"processed":result.rowcount == 1,"duplicate":result.rowcount == 0}
+
+
+@app.get("/v1/sources/status")
+async def tender_source_status(user=Depends(current_user)):
+    return {"items":source_status(),"live_data_claimed":False}
+
+@app.get("/v1/admin/usage")
+async def admin_usage(user=Depends(current_user), db: AsyncSession = Depends(get_db)):
+    admin = await db.execute(text("SELECT is_platform_admin FROM users WHERE id=:uid"), {"uid":user["id"]})
+    if not admin.scalar_one_or_none():
+        raise HTTPException(status_code=403, detail="Platform admin access required")
+    result = await db.execute(text("""SELECT feature,COUNT(*) requests,COALESCE(SUM(input_tokens),0) input_tokens,COALESCE(SUM(output_tokens),0) output_tokens,COALESCE(SUM(cost_paise),0) cost_paise FROM ai_usage_logs GROUP BY feature ORDER BY requests DESC"""))
+    return {"items":[dict(r) for r in result.mappings().all()]}
