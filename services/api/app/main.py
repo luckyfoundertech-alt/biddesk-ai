@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
@@ -7,6 +7,7 @@ from .db import get_db
 from .security import hash_password, verify_password, issue_token, current_user
 from .schemas import RegisterInput, LoginInput, WorkspaceInput, TenderQuery, AnalysisInput
 from .ai import analyze_tender
+from .billing import create_order, verify_webhook
 
 app = FastAPI(title="BidDesk AI API", version="0.2.0")
 origins = [x.strip() for x in os.getenv("WEB_ORIGIN", "http://localhost:3000").split(",") if x.strip()]
@@ -84,3 +85,37 @@ async def admin_overview(user=Depends(current_user), db: AsyncSession = Depends(
     if not role.scalar_one_or_none(): raise HTTPException(status_code=403,detail="Platform admin access required")
     stats = await db.execute(text("""SELECT (SELECT count(*) FROM users) users,(SELECT count(*) FROM workspaces) workspaces,(SELECT count(*) FROM tenders) tenders,(SELECT count(*) FROM payments WHERE status='captured') captured_payments"""))
     return dict(stats.mappings().one())
+
+@app.post("/v1/billing/orders", status_code=201)
+async def billing_order(workspace_id: str, plan_id: str, user=Depends(current_user), db: AsyncSession = Depends(get_db)):
+    member = await db.execute(text("SELECT 1 FROM workspace_members WHERE workspace_id=:wid AND user_id=:uid"), {"wid":workspace_id,"uid":user["id"]})
+    if not member.scalar_one_or_none(): raise HTTPException(status_code=403,detail="Workspace access denied")
+    plan = await db.execute(text("SELECT id,monthly_price_paise FROM plans WHERE id=:pid AND active=true"), {"pid":plan_id})
+    p = plan.mappings().first()
+    if not p: raise HTTPException(status_code=404,detail="Plan not found")
+    order = await create_order(int(p["monthly_price_paise"]), f"bd-{workspace_id[:8]}-{plan_id}")
+    await db.execute(text("""INSERT INTO payments(workspace_id,provider_order_id,amount_paise,currency,status) VALUES(:wid,:oid,:amount,'INR','created')"""), {"wid":workspace_id,"oid":order["id"],"amount":order["amount"]})
+    await db.commit()
+    return {"order_id":order["id"],"amount":order["amount"],"currency":order["currency"],"razorpay_key_id":os.getenv("RAZORPAY_KEY_ID")}
+
+@app.post("/v1/billing/razorpay/webhook")
+async def razorpay_webhook(request: Request, x_razorpay_signature: str | None = Header(default=None)):
+    payload = verify_webhook(await request.body(),x_razorpay_signature)
+    event_id = request.headers.get("x-razorpay-event-id")
+    if not event_id: raise HTTPException(status_code=400,detail="Missing event id")
+    event = payload.get("event")
+    payment_entity = payload.get("payload",{}).get("payment",{}).get("entity",{})
+    order_id = payment_entity.get("order_id")
+    payment_id = payment_entity.get("id")
+    if not order_id: return {"received":True,"processed":False}
+    from sqlalchemy.exc import IntegrityError
+    async for db in get_db():
+        try:
+            status = "captured" if event == "payment.captured" else ("failed" if event == "payment.failed" else None)
+            if status:
+                await db.execute(text("""UPDATE payments SET status=:status,provider_payment_id=COALESCE(:payment_id,provider_payment_id),webhook_event_id=:event_id WHERE provider_order_id=:order_id AND webhook_event_id IS NULL"""), {"status":status,"payment_id":payment_id,"event_id":event_id,"order_id":order_id})
+                await db.commit()
+            return {"received":True,"processed":bool(status)}
+        except IntegrityError:
+            await db.rollback()
+            return {"received":True,"processed":False,"duplicate":True}
