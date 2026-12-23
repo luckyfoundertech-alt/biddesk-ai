@@ -28,18 +28,32 @@ async def api_info():
 @app.post("/v1/auth/register", status_code=201)
 async def register(body: RegisterInput, db: AsyncSession = Depends(get_db)):
     try:
-        result = await db.execute(text("""INSERT INTO users(email,full_name,password_hash,status) VALUES(:email,:name,:password,'active') RETURNING id,email,full_name"""), {"email":body.email.lower(),"name":body.full_name,"password":hash_password(body.password)})
+        email = body.email.lower()
+        owner_email = os.getenv("OWNER_EMAIL", "").strip().lower()
+        if owner_email and email != owner_email:
+            raise HTTPException(status_code=403, detail="Registration is restricted to the configured owner email")
+        # Serialize first-account creation so two simultaneous signups cannot create two owners.
+        await db.execute(text("SELECT pg_advisory_xact_lock(734829104)"))
+        existing = await db.execute(text("SELECT count(*) FROM users"))
+        if existing.scalar_one() > 0:
+            raise HTTPException(status_code=403, detail="The single owner account is already initialized")
+        result = await db.execute(text("""INSERT INTO users(email,full_name,password_hash,status) VALUES(:email,:name,:password,'active') RETURNING id,email,full_name"""), {"email":email,"name":body.full_name,"password":hash_password(body.password)})
         user = result.mappings().one()
         workspace = await db.execute(text("""INSERT INTO workspaces(kind,name,owner_user_id) VALUES('personal',:name,:id) RETURNING id"""), {"name":f"{body.full_name}'s workspace","id":user["id"]})
         wid = workspace.scalar_one()
         await db.execute(text("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(:wid,:uid,'owner')"), {"wid":wid,"uid":user["id"]})
         await db.commit()
         return {"access_token":issue_token(str(user["id"])),"token_type":"bearer","user":{"id":str(user["id"]),"email":user["email"],"full_name":user["full_name"]},"workspace_id":str(wid)}
+    except HTTPException:
+        await db.rollback()
+        raise
     except ValueError as e:
-        await db.rollback(); raise HTTPException(status_code=400,detail=str(e))
+        await db.rollback()
+        raise HTTPException(status_code=400,detail=str(e))
     except Exception as e:
         await db.rollback()
-        if "unique" in str(e).lower(): raise HTTPException(status_code=409,detail="Email already registered")
+        if "unique" in str(e).lower():
+            raise HTTPException(status_code=409,detail="Email already registered")
         raise HTTPException(status_code=500,detail="Registration failed")
 
 @app.post("/v1/auth/login")
