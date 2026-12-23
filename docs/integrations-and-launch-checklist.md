@@ -1,35 +1,33 @@
-# Integration and launch checklist
+# BidDesk AI — single-owner enterprise launch checklist
 
-## Accounts and security
-- [x] Password hashing, signed access tokens, authenticated API routes
-- [x] Personal workspace at registration; company workspace creation
-- [ ] Email verification, password reset, refresh-token rotation, rate limiting and login audit
-- [ ] Fine-grained workspace role checks on every company-scoped route
-- [ ] Independent security review and penetration test
+## Account model
+Designed for a single owner account with no invitations, team seats or public role assignment. The owner may manage multiple company profiles and bid workspaces. Platform-admin status is granted out-of-band after identity verification.
 
-## Tender data
-- [x] Normalized tender model and search over ingested records
-- [ ] Obtain documented, authorized GeM, CPPP and state-portal data access
-- [ ] Build per-source adapters, pagination, retry, deduplication, corrigendum versioning and monitoring
-- [ ] Validate source terms, rate limits, provenance and update frequency
+## Security gates
+- HTTPS, managed PostgreSQL with private networking, private S3-compatible bucket, encryption, short-lived signed download URLs and backups.
+- Store secrets in the hosting provider's secret manager. Rotate JWT and provider credentials; never commit environment files.
+- Add email verification, password reset, refresh-token rotation, login throttling, security headers, dependency scanning and independent penetration testing before public launch.
+- Malware scanning and quarantine must be enabled at the object-storage boundary before accepting arbitrary uploads in production.
+- PDF/DOCX extraction is text extraction only. Scanned PDFs need OCR; extracted content is untrusted input.
 
-No live tender feed is claimed until source access is authorized and tested with real records.
+## Tender data integrations
+- GeM, CPPP and each state portal are separate integrations. Obtain documented API/feed permission or explicit authorization for every source.
+- Preserve source IDs, canonical URLs, fetched timestamps, payload hashes, corrigendum history and document provenance.
+- Implement per-source adapters with retry/backoff, rate limits, health checks, deduplication and freshness indicators.
+- Until an adapter is authorized, configured and validated, show that source as unavailable. Do not claim live coverage.
+- Never collect portal passwords/OTPs, bypass CAPTCHA, impersonate a bidder or submit bids automatically.
 
-## AI and documents
-- [x] OpenRouter analysis provider interface with evidence-oriented structured output
-- [ ] PDF/DOCX extraction, malware scanning, private object storage and signed download URLs
-- [ ] Persist analysis, page-level evidence and token/cost logs
-- [ ] Human review of eligibility decisions
+## AI analysis and evidence
+- Persist immutable runs with model/version, prompt version, input hash, source snapshot, evidence quote, page/section, confidence, tokens and estimated cost.
+- Mark findings verified-from-source, inferred or missing. Never guarantee eligibility. Require owner review.
+- Add quotas, monthly usage rollups, cost alerts and abuse limits before paid plans.
 
-## Billing and admin
-- [x] Subscription/payment schema foundation
-- [ ] Razorpay account, order creation, webhook signature verification, idempotency and reconciliation
-- [x] Platform admin metrics endpoint (requires explicit database admin flag)
-- [ ] Admin user/tenant controls, support tooling, audit screens and payment reconciliation
+## Billing lifecycle
+- Use Razorpay test mode first. Verify webhook signatures, persist event IDs, enforce idempotency, reconcile captured/refunded payments and implement trialing, active, past_due, cancelled and expired states.
+- Never activate subscriptions from browser redirects. Only verified server-side events change entitlements.
 
-## Release
-- [ ] Production database, Redis, private storage, secrets and domain
-- [ ] HTTPS, backups, monitoring, privacy policy and terms
-- [ ] CI build/test, dependency scanning and deployment approval
-- [ ] Android release build, app signing and device testing
-- [ ] End-to-end tests with test accounts and test payments
+## Deployment and Android release
+- Use separate managed hosting for Next.js and FastAPI, managed PostgreSQL, queue and private object storage. Do not use ROSO AI infrastructure.
+- Configure production domain, DNS, TLS, CORS, rate limiting, WAF, monitoring, error tracking, backups and restore drills.
+- Build Android release APK/AAB in CI, sign with a private keystore stored outside GitHub, verify package ID and permissions, and test install/update/network/offline flows on real devices.
+- A source repository or CI workflow alone does not mean a website is deployed or a signed APK has been tested.
