@@ -24,6 +24,8 @@ jobs:
       - name: Generate native Android project
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Align Kotlin compiler compatibility
+        run: sed -i 's/1.9.24/1.9.25/g' apps/mobile/android/build.gradle
       - name: Build installable debug APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleDebug
