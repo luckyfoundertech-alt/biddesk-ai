@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from "react";
 import {SafeAreaView,ScrollView,StatusBar,Text,View,TextInput,Pressable,ActivityIndicator,Alert} from "react-native";
 import * as SecureStore from "expo-secure-store";
-const API=process.env.EXPO_PUBLIC_API_URL||"http://10.0.2.2:8000";
+const API=process.env.EXPO_PUBLIC_API_URL||"";
 type Workspace={id:string;name:string;kind:string;role:string};
 export default function App(){
  const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [token,setToken]=useState<string|null>(null);const [items,setItems]=useState<Workspace[]>([]);const [busy,setBusy]=useState(false);
