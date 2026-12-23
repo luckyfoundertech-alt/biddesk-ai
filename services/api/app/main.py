@@ -99,7 +99,7 @@ async def billing_order(workspace_id: str, plan_id: str, user=Depends(current_us
     return {"order_id":order["id"],"amount":order["amount"],"currency":order["currency"],"razorpay_key_id":os.getenv("RAZORPAY_KEY_ID")}
 
 @app.post("/v1/billing/razorpay/webhook")
-async def razorpay_webhook(request: Request, x_razorpay_signature: str | None = Header(default=None)):
+async def razorpay_webhook(request: Request, db: AsyncSession = Depends(get_db), x_razorpay_signature: str | None = Header(default=None)):
     payload = verify_webhook(await request.body(),x_razorpay_signature)
     event_id = request.headers.get("x-razorpay-event-id")
     if not event_id: raise HTTPException(status_code=400,detail="Missing event id")
@@ -108,14 +108,9 @@ async def razorpay_webhook(request: Request, x_razorpay_signature: str | None = 
     order_id = payment_entity.get("order_id")
     payment_id = payment_entity.get("id")
     if not order_id: return {"received":True,"processed":False}
-    from sqlalchemy.exc import IntegrityError
-    async for db in get_db():
-        try:
-            status = "captured" if event == "payment.captured" else ("failed" if event == "payment.failed" else None)
-            if status:
-                await db.execute(text("""UPDATE payments SET status=:status,provider_payment_id=COALESCE(:payment_id,provider_payment_id),webhook_event_id=:event_id WHERE provider_order_id=:order_id AND webhook_event_id IS NULL"""), {"status":status,"payment_id":payment_id,"event_id":event_id,"order_id":order_id})
-                await db.commit()
-            return {"received":True,"processed":bool(status)}
-        except IntegrityError:
-            await db.rollback()
-            return {"received":True,"processed":False,"duplicate":True}
+    status = "captured" if event == "payment.captured" else ("failed" if event == "payment.failed" else None)
+    if not status:
+        return {"received":True,"processed":False}
+    result = await db.execute(text("""UPDATE payments SET status=:status,provider_payment_id=COALESCE(:payment_id,provider_payment_id),webhook_event_id=:event_id WHERE provider_order_id=:order_id AND webhook_event_id IS NULL"""), {"status":status,"payment_id":payment_id,"event_id":event_id,"order_id":order_id})
+    await db.commit()
+    return {"received":True,"processed":result.rowcount == 1,"duplicate":result.rowcount == 0}
