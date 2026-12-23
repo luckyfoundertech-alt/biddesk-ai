@@ -13,7 +13,7 @@ Hostinger supports Next.js through its Node.js Web App deployment flow. In hPane
 5. Framework: Next.js; Node: 20 or 22; package manager: npm.
 6. Build command: `npm run build`.
 7. Start command: `npm run start` (the package script binds to `$PORT`).
-8. Set `NEXT_PUBLIC_API_URL` to the separately deployed API base URL, e.g. `https://api.example.com/v1`, before build.
+8. Set `NEXT_PUBLIC_API_URL` to the separately deployed API base URL, e.g. `https://api.example.com` (base URL only; do not append /v1), before build.
 9. Deploy, then verify homepage and sign-in page.
 
 Do not deploy the FastAPI API into the Next.js Node app's root. It is a separate Python service and needs a Python-capable host/container runtime, PostgreSQL, and private object storage. The web app is not fully functional until the API URL and its services are deployed and configured. If the Hostinger plan only exposes Node.js Web Apps, use a separate Python-capable service for FastAPI or a suitable Hostinger VPS purchased specifically for BidDesk AI; never reuse ROSO AI infrastructure.
