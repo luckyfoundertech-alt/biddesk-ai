@@ -141,6 +141,16 @@ async def razorpay_webhook(request: Request, db: AsyncSession = Depends(get_db),
     await db.commit()
     return {"received":True,"processed":bool(p),"duplicate":False}
 
+@app.post("/v1/billing/subscriptions/{subscription_id}/cancel")
+async def cancel_subscription(subscription_id: str, workspace_id: str, user=Depends(current_user), db: AsyncSession = Depends(get_db)):
+    access = await db.execute(text("SELECT 1 FROM workspace_members WHERE workspace_id=:w AND user_id=:u"), {"w":workspace_id,"u":user["id"]})
+    if not access.scalar_one_or_none(): raise HTTPException(status_code=403,detail="Workspace access denied")
+    result = await db.execute(text("""UPDATE subscriptions SET status='cancelled' WHERE id=:id AND workspace_id=:w AND status IN ('active','trialing') RETURNING id,status"""), {"id":subscription_id,"w":workspace_id})
+    row=result.mappings().first()
+    if not row: raise HTTPException(status_code=404,detail="Active subscription not found")
+    await db.commit()
+    return dict(row)
+
 @app.get("/v1/sources/status")
 async def tender_source_status(user=Depends(current_user)):
     return {"items":source_status(),"live_data_claimed":False}
