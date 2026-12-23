@@ -1,19 +1,18 @@
-import React from "react";
-import { SafeAreaView, ScrollView, StatusBar, Text, View } from "react-native";
-const cards = [
- ["Tender discovery","GeM • CPPP • State Government"],
- ["AI eligibility","Review criteria, EMD, turnover and experience"],
- ["Document vault","Keep business documents ready and track expiry"],
- ["BOQ calculator","Estimate cost, tax and margin"],
- ["Bid workspace","Prepare checklists and review bid documents"]
-];
+import React,{useEffect,useState} from "react";
+import {SafeAreaView,ScrollView,StatusBar,Text,View,TextInput,Pressable,ActivityIndicator,Alert} from "react-native";
+import * as SecureStore from "expo-secure-store";
+const API=process.env.EXPO_PUBLIC_API_URL||"http://10.0.2.2:8000";
+type Workspace={id:string;name:string;kind:string;role:string};
 export default function App(){
+ const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [token,setToken]=useState<string|null>(null);const [items,setItems]=useState<Workspace[]>([]);const [busy,setBusy]=useState(false);
+ async function load(t:string){const r=await fetch(API+"/v1/workspaces",{headers:{Authorization:"Bearer "+t}});if(!r.ok)throw new Error("Session expired or API unavailable");const d=await r.json();setItems(d.items||[])}
+ useEffect(()=>{SecureStore.getItemAsync("biddesk_token").then(async t=>{if(t){setToken(t);try{await load(t)}catch{await SecureStore.deleteItemAsync("biddesk_token");setToken(null)}}})},[]);
+ async function signIn(){setBusy(true);try{const r=await fetch(API+"/v1/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});const d=await r.json();if(!r.ok)throw new Error(d.detail||"Sign in failed");await SecureStore.setItemAsync("biddesk_token",d.access_token);setToken(d.access_token);await load(d.access_token)}catch(e){Alert.alert("BidDesk AI",e instanceof Error?e.message:"Unable to connect")}finally{setBusy(false)}}
+ async function signOut(){await SecureStore.deleteItemAsync("biddesk_token");setToken(null);setItems([]);setPassword("")}
+ const card={backgroundColor:"#fff",borderRadius:16,padding:18,marginTop:14,borderWidth:1,borderColor:"#e6eaf1"} as const;
  return <SafeAreaView style={{flex:1,backgroundColor:"#f5f7fb"}}><StatusBar barStyle="dark-content"/><ScrollView contentContainerStyle={{padding:22}}>
-  <Text style={{fontSize:23,fontWeight:"800",color:"#172033"}}>◈ BidDesk AI</Text>
-  <Text style={{color:"#2457b8",fontWeight:"700",marginTop:26}}>TENDER INTELLIGENCE FOR INDIA</Text>
-  <Text style={{fontSize:34,fontWeight:"800",color:"#172033",marginTop:10}}>Prepare your next bid with clarity.</Text>
-  <Text style={{fontSize:15,color:"#667085",lineHeight:23,marginTop:12}}>Discover opportunities, understand tender requirements and organize your bid preparation in one place.</Text>
-  {cards.map(([title,desc])=><View key={title} style={{backgroundColor:"white",borderRadius:15,padding:18,marginTop:15,borderWidth:1,borderColor:"#e6eaf1"}}><Text style={{fontSize:17,fontWeight:"800",color:"#172033"}}>{title}</Text><Text style={{color:"#667085",marginTop:7,lineHeight:21}}>{desc}</Text></View>)}
-  <Text style={{color:"#667085",fontSize:12,marginTop:25,lineHeight:18}}>Foundation preview. Account sign-in, live tender feeds, AI analysis, billing and push notifications require backend configuration. Final bid submission remains with the authorized seller on the official portal.</Text>
+ <Text style={{fontSize:24,fontWeight:"800",color:"#172033"}}>◈ BidDesk AI</Text>
+ {!token?<View style={{...card,marginTop:44}}><Text style={{fontSize:28,fontWeight:"800",color:"#172033"}}>Owner sign in</Text><Text style={{color:"#667085",marginTop:8,lineHeight:22}}>Your private tender command centre. One owner account; no shared team logins.</Text><TextInput value={email} onChangeText={setEmail} placeholder="Email address" autoCapitalize="none" keyboardType="email-address" style={{backgroundColor:"#f5f7fb",padding:14,borderRadius:10,marginTop:22}}/><TextInput value={password} onChangeText={setPassword} placeholder="Password" secureTextEntry style={{backgroundColor:"#f5f7fb",padding:14,borderRadius:10,marginTop:12}}/><Pressable onPress={signIn} disabled={busy} style={{backgroundColor:"#2457b8",padding:15,borderRadius:10,marginTop:18,alignItems:"center"}}>{busy?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"700"}}>Sign in</Text>}</Pressable></View>:<><Text style={{fontSize:30,fontWeight:"800",color:"#172033",marginTop:26}}>Your workspaces</Text><Text style={{color:"#667085",marginTop:8}}>Choose a company workspace to manage tender preparation.</Text>{items.map(w=><View key={w.id} style={card}><Text style={{fontSize:18,fontWeight:"800",color:"#172033"}}>{w.name}</Text><Text style={{color:"#667085",marginTop:6}}>{w.kind} workspace</Text></View>)}<Pressable onPress={signOut} style={{backgroundColor:"#172033",padding:14,borderRadius:10,marginTop:20,alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"700"}}>Sign out</Text></Pressable></>}
+ <Text style={{color:"#667085",fontSize:12,lineHeight:18,marginTop:26}}>Final bid submission stays with the authorized seller on the official procurement portal. Live source feeds and backend services must be configured before production use.</Text>
  </ScrollView></SafeAreaView>;
 }
