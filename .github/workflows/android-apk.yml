@@ -1,0 +1,33 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS build profile
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - production
+jobs:
+  eas-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        working-directory: apps/mobile
+        run: npm install
+      - name: Start signed Android build on EAS
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "Add EXPO_TOKEN in GitHub repository Actions secrets before running this workflow."
+            exit 1
+          fi
+          npx eas-cli build --platform android --profile "${{ inputs.profile }}" --non-interactive
