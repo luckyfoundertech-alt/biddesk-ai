@@ -3,7 +3,7 @@
 Single-owner tender discovery and bid-preparation workspace for India.
 
 ## Product scope
-- One owner login; no invitations, shared accounts or team seats.
+- Exactly one owner login; registration is one-time and can be restricted with OWNER_EMAIL. No invitations, shared accounts or team seats.
 - Multiple company profiles and bid workspaces under that owner.
 - Intended source coverage: GeM, CPPP and State Government portals across India. Live feeds are not claimed until each source is authorized, connected and validated.
 - AI support: tender summarization, evidence-oriented eligibility review, compliance checklists, document readiness and BOQ planning.
