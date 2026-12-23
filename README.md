@@ -22,6 +22,8 @@ Apply in order:
 2. database/migrations/002_auth_admin.sql
 3. database/migrations/003_single_owner_security_vault.sql
 4. database/migrations/004_analysis_history.sql
+5. database/migrations/005_billing_lifecycle.sql
+6. database/migrations/006_webhook_idempotency.sql
 
 After creating and verifying the owner's account, grant platform-admin access manually in a trusted database session:
 UPDATE users SET is_platform_admin=true WHERE email=lower('OWNER_EMAIL');
@@ -42,7 +44,7 @@ Never commit secrets. Use separate development and production infrastructure. Th
 - OpenRouter structured analysis with persisted history, evidence payload, token counts and estimated usage cost.
 - PDF/DOCX text extraction, private S3-compatible object storage upload, checksum and short-lived signed download URLs.
 - Authorized tender-feed readiness registry; no fake/live data is generated.
-- Razorpay order creation and signed webhook verification foundation.
+- Razorpay order creation, signed webhook event idempotency and monthly subscription activation/cancellation foundation.
 - Owner-only admin metrics endpoints.
 - Web login/register, dashboard and document-vault UI.
 - GitHub Actions CI workflow.
@@ -51,7 +53,7 @@ Never commit secrets. Use separate development and production infrastructure. Th
 - Email verification, password reset, refresh-token rotation, rate limiting and hardened HttpOnly-cookie sessions.
 - Malware scanning/quarantine, OCR for scanned PDFs, retention/deletion workflows and independent security review.
 - Actual authorized GeM/CPPP/state data contracts and working per-portal adapters.
-- Full subscription lifecycle, payment reconciliation and complete admin screens.
+- Recurring auto-debit, tax invoices, refunds, payment reconciliation and full admin support workflows.
 - Production hosting/domain, secrets, backups, monitoring, restore drills and penetration testing.
 - Android release build, private signing key setup and real-device installation testing.
 
