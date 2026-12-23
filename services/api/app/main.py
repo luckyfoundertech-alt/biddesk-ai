@@ -89,6 +89,18 @@ async def admin_overview(user=Depends(current_user), db: AsyncSession = Depends(
     stats = await db.execute(text("""SELECT (SELECT count(*) FROM users) users,(SELECT count(*) FROM workspaces) workspaces,(SELECT count(*) FROM tenders) tenders,(SELECT count(*) FROM payments WHERE status='captured') captured_payments"""))
     return dict(stats.mappings().one())
 
+@app.get("/v1/billing/plans")
+async def billing_plans(db: AsyncSession = Depends(get_db)):
+    rows = await db.execute(text("SELECT id,name,monthly_price_paise,limits FROM plans WHERE active=true ORDER BY monthly_price_paise"))
+    return {"items":[dict(r) for r in rows.mappings().all()]}
+
+@app.get("/v1/billing/subscriptions")
+async def billing_subscriptions(workspace_id: str, user=Depends(current_user), db: AsyncSession = Depends(get_db)):
+    access = await db.execute(text("SELECT 1 FROM workspace_members WHERE workspace_id=:w AND user_id=:u"), {"w":workspace_id,"u":user["id"]})
+    if not access.scalar_one_or_none(): raise HTTPException(status_code=403,detail="Workspace access denied")
+    rows = await db.execute(text("""SELECT s.id,s.plan_id,p.name AS plan_name,s.status,s.current_period_start,s.current_period_end,s.created_at FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.workspace_id=:w ORDER BY s.created_at DESC LIMIT 20"""), {"w":workspace_id})
+    return {"items":[dict(r) for r in rows.mappings().all()]}
+
 @app.post("/v1/billing/orders", status_code=201)
 async def billing_order(workspace_id: str, plan_id: str, user=Depends(current_user), db: AsyncSession = Depends(get_db)):
     member = await db.execute(text("SELECT 1 FROM workspace_members WHERE workspace_id=:wid AND user_id=:uid"), {"wid":workspace_id,"uid":user["id"]})
@@ -96,28 +108,38 @@ async def billing_order(workspace_id: str, plan_id: str, user=Depends(current_us
     plan = await db.execute(text("SELECT id,monthly_price_paise FROM plans WHERE id=:pid AND active=true"), {"pid":plan_id})
     p = plan.mappings().first()
     if not p: raise HTTPException(status_code=404,detail="Plan not found")
-    order = await create_order(int(p["monthly_price_paise"]), f"bd-{workspace_id[:8]}-{plan_id}")
-    await db.execute(text("""INSERT INTO payments(workspace_id,provider_order_id,amount_paise,currency,status) VALUES(:wid,:oid,:amount,'INR','created')"""), {"wid":workspace_id,"oid":order["id"],"amount":order["amount"]})
+    order = await create_order(int(p["monthly_price_paise"]), f"bd-{workspace_id[:8]}-{plan_id}", {"workspace_id":workspace_id,"plan_id":plan_id})
+    await db.execute(text("""INSERT INTO payments(workspace_id,plan_id,provider_order_id,amount_paise,currency,status) VALUES(:wid,:plan,:oid,:amount,'INR','created')"""), {"wid":workspace_id,"plan":plan_id,"oid":order["id"],"amount":order["amount"]})
     await db.commit()
     return {"order_id":order["id"],"amount":order["amount"],"currency":order["currency"],"razorpay_key_id":os.getenv("RAZORPAY_KEY_ID")}
 
 @app.post("/v1/billing/razorpay/webhook")
 async def razorpay_webhook(request: Request, db: AsyncSession = Depends(get_db), x_razorpay_signature: str | None = Header(default=None)):
-    payload = verify_webhook(await request.body(),x_razorpay_signature)
+    raw = await request.body()
+    payload = verify_webhook(raw,x_razorpay_signature)
     event_id = request.headers.get("x-razorpay-event-id")
     if not event_id: raise HTTPException(status_code=400,detail="Missing event id")
     event = payload.get("event")
     payment_entity = payload.get("payload",{}).get("payment",{}).get("entity",{})
     order_id = payment_entity.get("order_id")
     payment_id = payment_entity.get("id")
-    if not order_id: return {"received":True,"processed":False}
-    status = "captured" if event == "payment.captured" else ("failed" if event == "payment.failed" else None)
-    if not status:
+    if not order_id or event not in ("payment.captured","payment.failed"):
         return {"received":True,"processed":False}
-    result = await db.execute(text("""UPDATE payments SET status=:status,provider_payment_id=COALESCE(:payment_id,provider_payment_id),webhook_event_id=:event_id WHERE provider_order_id=:order_id AND webhook_event_id IS NULL"""), {"status":status,"payment_id":payment_id,"event_id":event_id,"order_id":order_id})
+    import hashlib
+    inserted = await db.execute(text("""INSERT INTO billing_webhook_events(event_id,event_type,provider_order_id,payload_hash) VALUES(:id,:type,:order,:hash) ON CONFLICT(event_id) DO NOTHING RETURNING event_id"""), {"id":event_id,"type":event,"order":order_id,"hash":hashlib.sha256(raw).hexdigest()})
+    if not inserted.scalar_one_or_none():
+        await db.rollback()
+        return {"received":True,"processed":False,"duplicate":True}
+    status = "captured" if event == "payment.captured" else "failed"
+    payment = await db.execute(text("""UPDATE payments SET status=:status,provider_payment_id=COALESCE(:payment_id,provider_payment_id) WHERE provider_order_id=:order_id RETURNING id,workspace_id,plan_id"""), {"status":status,"payment_id":payment_id,"order_id":order_id})
+    p = payment.mappings().first()
+    if p and status == "captured" and p["plan_id"]:
+        await db.execute(text("""UPDATE subscriptions SET status='expired' WHERE workspace_id=:w AND status='active'"""), {"w":p["workspace_id"]})
+        sub = await db.execute(text("""INSERT INTO subscriptions(workspace_id,plan_id,status,current_period_start,current_period_end) VALUES(:w,:plan,'active',now(),now()+interval '30 days') RETURNING id"""), {"w":p["workspace_id"],"plan":p["plan_id"]})
+        await db.execute(text("UPDATE payments SET subscription_id=:sid WHERE id=:pid"), {"sid":sub.scalar_one(),"pid":p["id"]})
+    await db.execute(text("UPDATE billing_webhook_events SET processed_at=now() WHERE event_id=:id"), {"id":event_id})
     await db.commit()
-    return {"received":True,"processed":result.rowcount == 1,"duplicate":result.rowcount == 0}
-
+    return {"received":True,"processed":bool(p),"duplicate":False}
 
 @app.get("/v1/sources/status")
 async def tender_source_status(user=Depends(current_user)):
