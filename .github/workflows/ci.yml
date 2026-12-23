@@ -23,3 +23,13 @@ jobs:
           node-version: "20"
       - run: cd apps/web && npm install
       - run: cd apps/web && npm run build
+
+  mobile-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: cd apps/mobile && npm install
+      - run: cd apps/mobile && npx expo export --platform android
