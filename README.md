@@ -1,48 +1,58 @@
 # BidDesk AI
 
-Multi-tenant tender discovery and bid-preparation SaaS for India.
+Single-owner tender discovery and bid-preparation workspace for India.
 
 ## Product scope
-- Tender coverage: GeM, CPPP and State Government portals, all India.
-- Accounts: individual users and multiple company workspaces with team roles.
-- AI assistance: tender summarization, eligibility evidence, compliance checklist, document readiness and BOQ planning.
-- Submission: authorized sellers review and submit on the official procurement portal. The product does not collect GeM passwords/OTPs, bypass CAPTCHA or auto-submit bids.
+- One owner login; no invitations, shared accounts or team seats.
+- Multiple company profiles and bid workspaces under that owner.
+- Intended source coverage: GeM, CPPP and State Government portals across India. Live feeds are not claimed until each source is authorized, connected and validated.
+- AI support: tender summarization, evidence-oriented eligibility review, compliance checklists, document readiness and BOQ planning.
+- Final bid submission is always performed by the authorized seller on the official portal. The product does not collect portal passwords/OTPs, bypass CAPTCHA or auto-submit bids.
 
-## Monorepo
-- `apps/web`: Next.js web app with landing, login/register and workspace dashboard starter
-- `apps/mobile`: Expo React Native Android app source
-- `services/api`: FastAPI authentication, workspaces, tender search, AI provider and Razorpay integration foundation
-- `database/schema.sql`: PostgreSQL schema
-- `database/migrations`: incremental migrations
-- `docs/`: architecture and launch requirements
+## Repository
+- apps/web: Next.js landing, sign-in/register, owner dashboard and document vault UI
+- apps/mobile: Expo Android source foundation
+- services/api: FastAPI auth, workspaces, tender search, AI analysis history, private document vault, usage metering, source readiness and Razorpay foundation
+- database/schema.sql and database/migrations: PostgreSQL schema and incremental migrations
+- docs: architecture and production launch requirements
+
+## Database setup
+Apply in order:
+1. database/schema.sql
+2. database/migrations/002_auth_admin.sql
+3. database/migrations/003_single_owner_security_vault.sql
+4. database/migrations/004_analysis_history.sql
+
+After creating and verifying the owner's account, grant platform-admin access manually in a trusted database session:
+UPDATE users SET is_platform_admin=true WHERE email=lower('OWNER_EMAIL');
 
 ## Local development
-1. Create a PostgreSQL database and apply `database/schema.sql`, then `database/migrations/002_auth_admin.sql`.
-2. Copy `services/api/.env.example` to `.env`, set `DATABASE_URL` and a random `JWT_SECRET` of at least 32 characters.
-3. Install API dependencies with `pip install -r services/api/requirements-dev.txt`.
-4. Start API from `services/api` with `uvicorn app.main:app --reload --port 8000`.
-5. Copy `apps/web/.env.example` to `apps/web/.env.local`, then run `npm install && npm run dev` from `apps/web`.
-6. Configure OpenRouter and Razorpay keys only when ready to test those integrations.
+1. Copy services/api/.env.example to services/api/.env and configure DATABASE_URL plus a random JWT_SECRET of at least 32 characters.
+2. Install API dependencies: pip install -r services/api/requirements.txt.
+3. Start API from services/api: uvicorn app.main:app --reload --port 8000.
+4. Copy apps/web/.env.example to apps/web/.env.local, set NEXT_PUBLIC_API_URL, then run npm install && npm run dev from apps/web.
+5. Configure private S3-compatible storage before document upload; configure OpenRouter before AI analysis; configure Razorpay test keys before billing tests.
 
-Never commit secrets. Use separate development and production infrastructure. This repository does not use or depend on ROSO AI infrastructure.
+Never commit secrets. Use separate development and production infrastructure. This project must not use or depend on ROSO AI infrastructure.
 
-## Implemented in this repository
-- Password hashing and signed access-token login/register endpoints
-- Personal workspace creation and company workspace creation
-- Authenticated workspace listing and tender search over records already ingested into PostgreSQL
-- OpenRouter-based structured tender-analysis provider interface
-- Razorpay order creation and signed webhook verification foundation
-- Admin overview endpoint guarded by a database-only platform-admin flag
-- Web login/register and workspace dashboard starter
-- CI workflow for API tests and web production build
+## Implemented foundation
+- Password hashing and signed access-token login/register.
+- Personal and company workspace creation and authenticated workspace access.
+- Search over tender records already ingested into PostgreSQL.
+- OpenRouter structured analysis with persisted history, evidence payload, token counts and estimated usage cost.
+- PDF/DOCX text extraction, private S3-compatible object storage upload, checksum and short-lived signed download URLs.
+- Authorized tender-feed readiness registry; no fake/live data is generated.
+- Razorpay order creation and signed webhook verification foundation.
+- Owner-only admin metrics endpoints.
+- Web login/register, dashboard and document-vault UI.
+- GitHub Actions CI workflow.
 
 ## Not yet production-ready
-- Email verification, password reset, refresh-token rotation, throttling and complete role enforcement
-- Live GeM/CPPP/state tender connectors; no live feed is claimed
-- Private document upload, malware scanning, extraction and retention controls
-- Persisted AI analyses, evidence page mapping and AI usage metering
-- Full admin UI, user support workflows and finance reconciliation
-- Razorpay end-to-end verification with your live/test account and subscription lifecycle
-- Production hosting/domain, secrets, backups, monitoring, security review and signed Android APK
+- Email verification, password reset, refresh-token rotation, rate limiting and hardened HttpOnly-cookie sessions.
+- Malware scanning/quarantine, OCR for scanned PDFs, retention/deletion workflows and independent security review.
+- Actual authorized GeM/CPPP/state data contracts and working per-portal adapters.
+- Full subscription lifecycle, payment reconciliation and complete admin screens.
+- Production hosting/domain, secrets, backups, monitoring, restore drills and penetration testing.
+- Android release build, private signing key setup and real-device installation testing.
 
-See [docs/integrations-and-launch-checklist.md](docs/integrations-and-launch-checklist.md).
+See docs/integrations-and-launch-checklist.md before production deployment.
