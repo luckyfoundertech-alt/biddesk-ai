@@ -10,7 +10,7 @@ ALTER TABLE tender_analyses ADD COLUMN IF NOT EXISTS source_snapshot JSONB NOT N
 ALTER TABLE tender_analyses ADD COLUMN IF NOT EXISTS input_hash TEXT;
 ALTER TABLE tender_analyses ADD COLUMN IF NOT EXISTS output_hash TEXT;
 ALTER TABLE tender_analyses ADD COLUMN IF NOT EXISTS input_tokens INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE tender_analyses ADD COLUMN IF NOT NULL DEFAULT 0;
+ALTER TABLE tender_analyses ADD COLUMN IF NOT EXISTS output_tokens INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE tender_analyses ADD COLUMN IF NOT EXISTS cost_paise INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE ai_usage_logs ADD COLUMN IF NOT EXISTS request_id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS ai_usage_request_id_unique ON ai_usage_logs(request_id) WHERE request_id IS NOT NULL;
