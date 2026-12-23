@@ -26,8 +26,8 @@ jobs:
         run: npx expo prebuild --platform android --no-install --non-interactive
       - name: Align Kotlin compiler compatibility
         run: |
-          grep -rl '1.9.24' apps/mobile/android --include='*.gradle' --include='*.toml' --include='*.properties' | xargs -r sed -i 's/1.9.24/1.9.25/g'
-          grep -R '1.9.24' apps/mobile/android --include='*.gradle' --include='*.toml' --include='*.properties' || true
+          grep -rl '1.9.24' apps/mobile --include='*.gradle' --include='*.toml' --include='*.properties' | xargs -r sed -i 's/1.9.24/1.9.25/g'
+          grep -R '1.9.24' apps/mobile --include='*.gradle' --include='*.toml' --include='*.properties' || true
       - name: Build installable debug APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleDebug
