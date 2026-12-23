@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState,FormEvent} from "react";
-type Workspace={id:string;name:string};type Doc={id:string;display_name:string;document_type:string;mime_type:string;byte_size:number;created_at:string};
+type Workspace={id:string;name:string};type Doc={id:string;display_name:string;document_type:string;mime_type:string;byte_size:number;sha256:string;created_at:string};
 const API=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000";
 export default function Documents(){
  const [workspaces,setWorkspaces]=useState<Workspace[]>([]);const [wid,setWid]=useState("");const [docs,setDocs]=useState<Doc[]>([]);const [file,setFile]=useState<File|null>(null);const [message,setMessage]=useState("");const [busy,setBusy]=useState(false);
