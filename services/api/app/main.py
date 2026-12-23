@@ -10,6 +10,7 @@ from .ai import analyze_tender
 from .billing import create_order, verify_webhook
 from .documents import router as documents_router
 from .sources import source_status
+from .state_portals import STATE_PORTALS
 
 app = FastAPI(title="BidDesk AI API", version="0.3.0")
 app.include_router(documents_router)
@@ -162,3 +163,8 @@ async def admin_usage(user=Depends(current_user), db: AsyncSession = Depends(get
         raise HTTPException(status_code=403, detail="Platform admin access required")
     result = await db.execute(text("""SELECT feature,COUNT(*) requests,COALESCE(SUM(input_tokens),0) input_tokens,COALESCE(SUM(output_tokens),0) output_tokens,COALESCE(SUM(cost_paise),0) cost_paise FROM ai_usage_logs GROUP BY feature ORDER BY requests DESC"""))
     return {"items":[dict(r) for r in result.mappings().all()]}
+
+
+@app.get("/v1/sources/portals")
+async def tender_portal_directory(user=Depends(current_user)):
+    return {"items":STATE_PORTALS,"count":len(STATE_PORTALS),"notice":"Official portal directory only; not a live tender feed."}
