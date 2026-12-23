@@ -31,3 +31,9 @@ Designed for a single owner account with no invitations, team seats or public ro
 - Configure production domain, DNS, TLS, CORS, rate limiting, WAF, monitoring, error tracking, backups and restore drills.
 - Build Android release APK/AAB in CI, sign with a private keystore stored outside GitHub, verify package ID and permissions, and test install/update/network/offline flows on real devices.
 - A source repository or CI workflow alone does not mean a website is deployed or a signed APK has been tested.
+
+## Official source discovery references
+- CPPP provides a centralized tender-information discovery point and publishes tender notices, corrigenda and awards. Its public FAQ describes tender search and the role of departments publishing notices; it does not provide a general public developer API specification for third-party read access.
+- NIC's official State/UT eProcurement directory is represented in services/api/app/state_portals.py. This is a link directory, not proof of API access or permission to crawl.
+- GeM API material describes REST-based integrations but notes production endpoints are restricted to secured networks/VPN in the referenced government RFP. Obtain current written GeM integration approval and endpoint credentials before enabling any adapter.
+- A commercial data syndication provider may be evaluated only after due diligence on source rights, freshness, coverage, document redistribution rights, SLA, security and contractual permission to re-display the data.
